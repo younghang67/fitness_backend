@@ -1,0 +1,12 @@
+{
+    "mcpServers": {
+        "laravel-boost": {
+            "command": "wsl.exe",
+            "args": [
+                "/usr/bin/php8.4",
+                "/home/kraken/projects/fitness_app/fitness_api/artisan",
+                "boost:mcp"
+            ]
+        }
+    }
+}
