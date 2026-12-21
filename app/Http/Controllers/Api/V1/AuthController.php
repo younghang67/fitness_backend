@@ -48,6 +48,10 @@ class AuthController extends Controller
             ]);
         }
 
+        if ($user->isDeactivated()) {
+            abort(Response::HTTP_FORBIDDEN, 'This account has been deactivated.');
+        }
+
         $deviceName = $request->string('device_name')->toString() ?: 'api-token';
         $token = $user->createToken($deviceName)->plainTextToken;
 

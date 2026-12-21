@@ -6,6 +6,8 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -32,8 +34,39 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'deactivated_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->deactivated_at === null;
+    }
+
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    #[Scope]
+    protected function active(Builder $query): Builder
+    {
+        return $query->whereNull('deactivated_at');
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    #[Scope]
+    protected function deactivated(Builder $query): Builder
+    {
+        return $query->whereNotNull('deactivated_at');
     }
 
     /**
@@ -50,5 +83,21 @@ class User extends Authenticatable
     public function goals(): HasMany
     {
         return $this->hasMany(UserGoal::class);
+    }
+
+    /**
+     * @return HasMany<WeightTrainingSet, $this>
+     */
+    public function weightTrainingSets(): HasMany
+    {
+        return $this->hasMany(WeightTrainingSet::class);
+    }
+
+    /**
+     * @return HasMany<FitnessPlan, $this>
+     */
+    public function fitnessPlans(): HasMany
+    {
+        return $this->hasMany(FitnessPlan::class);
     }
 }

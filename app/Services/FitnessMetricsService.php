@@ -59,10 +59,27 @@ class FitnessMetricsService
 
     public function convertWeightFromKg(float $weightKg, MeasurementUnit $unit): float
     {
-        return match ($unit) {
-            MeasurementUnit::Kg => round($weightKg, 2),
-            MeasurementUnit::Lb => round($weightKg * self::KG_TO_LB_FACTOR, 2),
-            default => throw new InvalidArgumentException("Unit [{$unit->value}] is not a weight unit."),
+        return $this->convertWeight($weightKg, MeasurementUnit::Kg, $unit);
+    }
+
+    public function convertWeight(float $weight, MeasurementUnit $from, MeasurementUnit $to): float
+    {
+        if (! $from->isWeightUnit()) {
+            throw new InvalidArgumentException("Unit [{$from->value}] is not a weight unit.");
+        }
+
+        if (! $to->isWeightUnit()) {
+            throw new InvalidArgumentException("Unit [{$to->value}] is not a weight unit.");
+        }
+
+        if ($from === $to) {
+            return round($weight, 2);
+        }
+
+        return match ($to) {
+            MeasurementUnit::Lb => round($weight * self::KG_TO_LB_FACTOR, 2),
+            MeasurementUnit::Kg => round($weight / self::KG_TO_LB_FACTOR, 2),
+            default => throw new InvalidArgumentException("Unit [{$to->value}] is not a weight unit."),
         };
     }
 

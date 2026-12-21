@@ -2,9 +2,11 @@
 
 use App\Enums\GoalStatus;
 use App\Enums\GoalType;
+use App\Enums\MeasurementUnit;
 use App\Models\User;
 use App\Models\UserGoal;
 use App\Models\UserProfile;
+use App\Models\WeightTrainingSet;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 
@@ -13,11 +15,15 @@ describe('authentication', function (): void {
         $user = User::factory()->create();
 
         $this->getJson(route('api.v1.users.index'))->assertUnauthorized();
+        $this->getJson(route('api.v1.users.autocomplete'))->assertUnauthorized();
         $this->postJson(route('api.v1.users.store'), [])->assertUnauthorized();
         $this->getJson(route('api.v1.users.show', $user))->assertUnauthorized();
         $this->getJson(route('api.v1.users.profile.show', $user))->assertUnauthorized();
         $this->getJson(route('api.v1.users.goals.index', $user))->assertUnauthorized();
+        $this->getJson(route('api.v1.users.weight-training-sets.index', $user))->assertUnauthorized();
         $this->patchJson(route('api.v1.users.update', $user), [])->assertUnauthorized();
+        $this->patchJson(route('api.v1.users.deactivate', $user))->assertUnauthorized();
+        $this->patchJson(route('api.v1.users.activate', $user))->assertUnauthorized();
         $this->deleteJson(route('api.v1.users.destroy', $user))->assertUnauthorized();
     });
 });
@@ -56,6 +62,52 @@ describe('index', function (): void {
         Sanctum::actingAs($user);
 
         $this->getJson(route('api.v1.users.index'))->assertForbidden();
+    });
+
+    it('filters users by active and deactivated status for an admin', function (): void {
+        $admin = User::factory()->admin()->create();
+        $activeMember = User::factory()->member()->create(['name' => 'Active User']);
+        $deactivatedMember = User::factory()->member()->deactivated()->create(['name' => 'Inactive User']);
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson(route('api.v1.users.index', ['status' => 'deactivated']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $deactivatedMember->id)
+            ->assertJsonPath('data.0.is_active', false);
+
+        $this->getJson(route('api.v1.users.index', ['status' => 'active', 'role' => 'member']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $activeMember->id)
+            ->assertJsonPath('data.0.is_active', true);
+    });
+});
+
+describe('autocomplete', function (): void {
+    it('returns lightweight matching users for admin autocomplete search', function (): void {
+        $admin = User::factory()->admin()->create(['name' => 'Admin Boss']);
+        $alice = User::factory()->member()->create(['name' => 'Alice Runner', 'email' => 'alice@example.com']);
+        User::factory()->member()->create(['name' => 'Bob Lifter', 'email' => 'bob@example.com']);
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson(route('api.v1.users.autocomplete', ['search' => 'ali', 'limit' => 5]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $alice->id)
+            ->assertJsonPath('data.0.name', 'Alice Runner')
+            ->assertJsonPath('data.0.email', 'alice@example.com')
+            ->assertJsonPath('data.0.is_active', true);
+    });
+
+    it('returns 403 when a regular user queries autocomplete', function (): void {
+        $user = User::factory()->member()->create();
+
+        Sanctum::actingAs($user);
+
+        $this->getJson(route('api.v1.users.autocomplete', ['search' => 'a']))->assertForbidden();
     });
 });
 
@@ -224,6 +276,50 @@ describe('member profile and goals', function (): void {
 
         $this->getJson(route('api.v1.users.goals.index', $otherMember))->assertForbidden();
     });
+
+    it('allows an admin to list and filter a member weight training sets', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->create();
+        $otherMember = User::factory()->member()->create();
+
+        $benchSet = WeightTrainingSet::factory()
+            ->for($member)
+            ->exercise('Bench Press', reps: 10, weight: 80.0, unit: MeasurementUnit::Kg)
+            ->create();
+        WeightTrainingSet::factory()
+            ->for($member)
+            ->exercise('Back Squat', reps: 5, weight: 120.0, unit: MeasurementUnit::Kg)
+            ->create();
+        WeightTrainingSet::factory()
+            ->for($otherMember)
+            ->exercise('Bench Press', reps: 8, weight: 90.0)
+            ->create();
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson(route('api.v1.users.weight-training-sets.index', $member))
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+
+        $this->getJson(route('api.v1.users.weight-training-sets.index', [
+            'user' => $member,
+            'exercise_name' => 'Bench',
+            'min_reps' => 8,
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $benchSet->id);
+    });
+
+    it('returns 403 when a regular user lists another member weight training sets', function (): void {
+        $member = User::factory()->member()->create();
+        $otherMember = User::factory()->member()->create();
+        WeightTrainingSet::factory()->for($otherMember)->create();
+
+        Sanctum::actingAs($member);
+
+        $this->getJson(route('api.v1.users.weight-training-sets.index', $otherMember))->assertForbidden();
+    });
 });
 
 describe('update', function (): void {
@@ -274,6 +370,88 @@ describe('update', function (): void {
             'name' => 'Hacked Name',
         ])->assertForbidden();
     });
+
+    it('returns 403 when an admin attempts to edit another user account info', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->create(['name' => 'Original Name']);
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson(route('api.v1.users.update', $member), [
+            'name' => 'Admin Edited Name',
+        ])->assertForbidden();
+
+        expect($member->fresh()->name)->toBe('Original Name');
+    });
+
+    it('allows an admin to update their own account info', function (): void {
+        $admin = User::factory()->admin()->create(['name' => 'Admin One']);
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson(route('api.v1.users.update', $admin), [
+            'name' => 'Admin Updated',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Admin Updated');
+    });
+});
+
+describe('deactivate and activate', function (): void {
+    it('allows an admin to deactivate a user account and revokes all their tokens', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->create();
+        $member->createToken('ios');
+        $member->createToken('web');
+
+        Sanctum::actingAs($admin);
+
+        $response = $this->patchJson(route('api.v1.users.deactivate', $member));
+
+        $response
+            ->assertOk()
+            ->assertJsonPath('data.id', $member->id)
+            ->assertJsonPath('data.is_active', false);
+
+        expect($response->json('data.deactivated_at'))->not->toBeNull()
+            ->and($member->fresh()->isDeactivated())->toBeTrue()
+            ->and($member->tokens()->count())->toBe(0);
+    });
+
+    it('allows an admin to reactivate a deactivated user account', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->deactivated()->create();
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson(route('api.v1.users.activate', $member))
+            ->assertOk()
+            ->assertJsonPath('data.id', $member->id)
+            ->assertJsonPath('data.is_active', true)
+            ->assertJsonPath('data.deactivated_at', null);
+
+        expect($member->fresh()->isActive())->toBeTrue();
+    });
+
+    it('forbids an admin from deactivating their own account', function (): void {
+        $admin = User::factory()->admin()->create();
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson(route('api.v1.users.deactivate', $admin))->assertForbidden();
+
+        expect($admin->fresh()->isActive())->toBeTrue();
+    });
+
+    it('forbids a regular user from deactivating or activating accounts', function (): void {
+        $member = User::factory()->member()->create();
+        $otherMember = User::factory()->member()->create();
+
+        Sanctum::actingAs($member);
+
+        $this->patchJson(route('api.v1.users.deactivate', $otherMember))->assertForbidden();
+        $this->patchJson(route('api.v1.users.activate', $otherMember))->assertForbidden();
+    });
 });
 
 describe('destroy', function (): void {
@@ -282,6 +460,7 @@ describe('destroy', function (): void {
         $user->createToken('mobile');
         $profile = UserProfile::factory()->for($user)->create();
         $goal = UserGoal::factory()->for($user)->create();
+        $set = WeightTrainingSet::factory()->for($user)->create();
 
         Sanctum::actingAs($user);
 
@@ -291,6 +470,7 @@ describe('destroy', function (): void {
         $this->assertDatabaseMissing('users', ['id' => $user->id]);
         $this->assertDatabaseMissing('user_profiles', ['id' => $profile->id]);
         $this->assertDatabaseMissing('user_goals', ['id' => $goal->id]);
+        $this->assertDatabaseMissing('weight_training_sets', ['id' => $set->id]);
         $this->assertDatabaseCount('personal_access_tokens', 0);
     });
 
