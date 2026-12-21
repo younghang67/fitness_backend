@@ -24,11 +24,11 @@ class UserGoalPolicy
 
     public function update(User $user, UserGoal $userGoal): bool
     {
-        return $userGoal->user_id === $user->id || $user->hasRole('admin');
+        return $userGoal->user_id === $user->id;
     }
 
     public function delete(User $user, UserGoal $userGoal): bool
     {
-        return $userGoal->user_id === $user->id || $user->hasRole('admin');
+        return $userGoal->user_id === $user->id;
     }
 }

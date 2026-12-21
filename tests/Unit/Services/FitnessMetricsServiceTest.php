@@ -74,3 +74,21 @@ it('rejects converting kilograms to a non-weight unit', function (): void {
     expect(fn (): float => $service->convertWeightFromKg(75.0, MeasurementUnit::Reps))
         ->toThrow(InvalidArgumentException::class);
 });
+
+it('converts weights between kg and lb', function (float $weight, MeasurementUnit $from, MeasurementUnit $to, float $expected): void {
+    $service = new FitnessMetricsService;
+
+    expect($service->convertWeight($weight, $from, $to))->toBe($expected);
+})->with([
+    'kg to kg' => [100.0, MeasurementUnit::Kg, MeasurementUnit::Kg, 100.0],
+    'lb to lb' => [225.0, MeasurementUnit::Lb, MeasurementUnit::Lb, 225.0],
+    'kg to lb' => [100.0, MeasurementUnit::Kg, MeasurementUnit::Lb, 220.46],
+    'lb to kg' => [220.46, MeasurementUnit::Lb, MeasurementUnit::Kg, 100.0],
+]);
+
+it('rejects weight conversion when source unit is not a weight unit', function (): void {
+    $service = new FitnessMetricsService;
+
+    expect(fn (): float => $service->convertWeight(10.0, MeasurementUnit::Reps, MeasurementUnit::Kg))
+        ->toThrow(InvalidArgumentException::class);
+});

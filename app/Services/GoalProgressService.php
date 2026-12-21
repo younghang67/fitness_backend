@@ -8,6 +8,8 @@ use App\Enums\GoalType;
 use App\Enums\MeasurementUnit;
 use App\Models\User;
 use App\Models\UserGoal;
+use App\Models\WeightTrainingSet;
+use Illuminate\Support\Str;
 
 class GoalProgressService
 {
@@ -199,6 +201,47 @@ class GoalProgressService
                 $convertedWeight = $this->metrics->convertWeightFromKg($weightKg, $goal->unit);
                 $attributes = $this->prepareForUpdate($goal, [
                     'current_value' => $convertedWeight,
+                ]);
+
+                $goal->update($attributes);
+                $syncedCount++;
+            });
+
+        return $syncedCount;
+    }
+
+    public function syncPersonalRecordGoalsForSet(User $user, WeightTrainingSet $set): int
+    {
+        $syncedCount = 0;
+        $normalizedExerciseName = Str::lower(trim($set->exercise_name));
+
+        $user->goals()
+            ->ofType(GoalType::PersonalRecord)
+            ->active()
+            ->whereRaw('LOWER(TRIM(exercise_name)) = ?', [$normalizedExerciseName])
+            ->each(function (UserGoal $goal) use ($set, &$syncedCount): void {
+                if ($goal->direction !== GoalDirection::Increase) {
+                    return;
+                }
+
+                $recordedValue = null;
+
+                if ($goal->unit === MeasurementUnit::Reps) {
+                    $recordedValue = (float) $set->reps;
+                } elseif ($goal->unit->isWeightUnit() && (float) $set->weight > 0.0) {
+                    $recordedValue = $this->metrics->convertWeight(
+                        (float) $set->weight,
+                        $set->weight_unit,
+                        $goal->unit,
+                    );
+                }
+
+                if ($recordedValue === null || $recordedValue <= (float) $goal->current_value) {
+                    return;
+                }
+
+                $attributes = $this->prepareForUpdate($goal, [
+                    'current_value' => $recordedValue,
                 ]);
 
                 $goal->update($attributes);

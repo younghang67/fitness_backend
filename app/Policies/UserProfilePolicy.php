@@ -19,11 +19,11 @@ class UserProfilePolicy
 
     public function update(User $user, UserProfile $userProfile): bool
     {
-        return $userProfile->user_id === $user->id || $user->hasRole('admin');
+        return $userProfile->user_id === $user->id;
     }
 
     public function delete(User $user, UserProfile $userProfile): bool
     {
-        return $userProfile->user_id === $user->id || $user->hasRole('admin');
+        return $userProfile->user_id === $user->id;
     }
 }

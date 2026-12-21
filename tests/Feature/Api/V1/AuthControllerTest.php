@@ -86,6 +86,22 @@ describe('login', function (): void {
             ->assertJsonValidationErrors(['email' => 'The provided credentials are incorrect.']);
     });
 
+    it('returns 403 when a deactivated user attempts to log in', function (): void {
+        $user = User::factory()->member()->deactivated()->create([
+            'email' => 'inactive@example.com',
+            'password' => 'SecretPass123!',
+        ]);
+
+        $this->postJson(route('api.v1.auth.login'), [
+            'email' => 'inactive@example.com',
+            'password' => 'SecretPass123!',
+        ])
+            ->assertForbidden()
+            ->assertJsonPath('message', 'This account has been deactivated.');
+
+        expect($user->tokens()->count())->toBe(0);
+    });
+
     it('returns 429 after exceeding login rate limit', function (): void {
         User::factory()->create([
             'email' => 'throttled@example.com',
@@ -128,6 +144,16 @@ describe('me and logout', function (): void {
             ->assertJsonPath('data.roles', ['admin'])
             ->assertJsonPath('data.profile.height_cm', 178)
             ->assertJsonPath('data.profile.weight_kg', 76.5);
+    });
+
+    it('returns 403 when a deactivated user accesses protected endpoints', function (): void {
+        $user = User::factory()->member()->deactivated()->create();
+
+        Sanctum::actingAs($user);
+
+        $this->getJson(route('api.v1.auth.me'))
+            ->assertForbidden()
+            ->assertJsonPath('message', 'This account has been deactivated.');
     });
 
     it('revokes the current access token on logout', function (): void {

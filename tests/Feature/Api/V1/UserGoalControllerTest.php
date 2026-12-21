@@ -60,13 +60,13 @@ describe('index', function (): void {
             ->assertJsonCount(3, 'data');
     });
 
-    it('lists all members goals for an admin and supports filtering by user_id', function (): void {
+    it('lists all members goals for an admin and supports filtering by user_id and user_name', function (): void {
         $admin = User::factory()->admin()->create();
-        $memberOne = User::factory()->member()->create(['name' => 'Member One']);
-        $memberTwo = User::factory()->member()->create(['name' => 'Member Two']);
+        $memberOne = User::factory()->member()->create(['name' => 'Alex Rivera']);
+        $memberTwo = User::factory()->member()->create(['name' => 'Jordan Blake']);
 
         $goalOne = UserGoal::factory()->for($memberOne)->weightGoal()->create();
-        UserGoal::factory()->for($memberTwo)->personalRecord('Deadlift')->create();
+        $goalTwo = UserGoal::factory()->for($memberTwo)->personalRecord('Deadlift')->create();
 
         Sanctum::actingAs($admin);
 
@@ -79,7 +79,13 @@ describe('index', function (): void {
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $goalOne->id)
-            ->assertJsonPath('data.0.user.name', 'Member One');
+            ->assertJsonPath('data.0.user.name', 'Alex Rivera');
+
+        $this->getJson(route('api.v1.goals.index', ['user_name' => 'jordan']))
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $goalTwo->id)
+            ->assertJsonPath('data.0.user.name', 'Jordan Blake');
     });
 });
 
@@ -319,6 +325,20 @@ describe('update', function (): void {
             'current_value' => 99.0,
         ])->assertForbidden();
     });
+
+    it('returns 403 when an admin tries to update another user goal or personal record', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->create();
+        $memberPr = UserGoal::factory()->for($member)->personalRecord('Bench Press', current: 90.0)->create();
+
+        Sanctum::actingAs($admin);
+
+        $this->patchJson(route('api.v1.goals.update', $memberPr), [
+            'current_value' => 110.0,
+        ])->assertForbidden();
+
+        expect((float) $memberPr->fresh()->current_value)->toBe(90.0);
+    });
 });
 
 describe('destroy', function (): void {
@@ -343,5 +363,17 @@ describe('destroy', function (): void {
         $this->deleteJson(route('api.v1.goals.destroy', $otherGoal))->assertForbidden();
 
         $this->assertDatabaseHas('user_goals', ['id' => $otherGoal->id]);
+    });
+
+    it('returns 403 when an admin tries to delete another user goal or personal record', function (): void {
+        $admin = User::factory()->admin()->create();
+        $member = User::factory()->member()->create();
+        $memberGoal = UserGoal::factory()->for($member)->personalRecord('Deadlift')->create();
+
+        Sanctum::actingAs($admin);
+
+        $this->deleteJson(route('api.v1.goals.destroy', $memberGoal))->assertForbidden();
+
+        $this->assertDatabaseHas('user_goals', ['id' => $memberGoal->id]);
     });
 });

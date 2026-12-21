@@ -9,11 +9,13 @@ use App\Http\Resources\UserGoalResource;
 use App\Models\User;
 use App\Models\UserGoal;
 use App\Services\GoalProgressService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 
 class UserGoalController extends Controller
 {
@@ -32,6 +34,14 @@ class UserGoalController extends Controller
 
         if ($isAdmin && $request->filled('user_id')) {
             $query->where('user_id', $request->integer('user_id'));
+        }
+
+        if ($isAdmin && $request->filled('user_name')) {
+            $userName = Str::lower($request->string('user_name')->trim()->toString());
+
+            if ($userName !== '') {
+                $query->whereHas('user', fn (Builder $userQuery) => $userQuery->whereRaw('LOWER(name) LIKE ?', ["%{$userName}%"]));
+            }
         }
 
         $goals = $query

@@ -25,6 +25,8 @@ class UserResource extends JsonResource
             'name' => $this->name,
             'email' => $this->email,
             'email_verified_at' => $this->email_verified_at?->toISOString(),
+            'is_active' => $this->isActive(),
+            'deactivated_at' => $this->deactivated_at?->toISOString(),
             'role' => $roles->contains('admin') ? 'admin' : $roles->first(),
             'roles' => $roles->all(),
             'profile' => UserProfileResource::make($this->whenLoaded('profile')),

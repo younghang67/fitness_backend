@@ -23,7 +23,17 @@ class UserPolicy
 
     public function update(User $authUser, User $target): bool
     {
-        return $authUser->is($target) || $authUser->hasRole('admin');
+        return $authUser->is($target);
+    }
+
+    public function deactivate(User $authUser, User $target): bool
+    {
+        return $authUser->hasRole('admin') && ! $authUser->is($target);
+    }
+
+    public function activate(User $authUser, User $target): bool
+    {
+        return $authUser->hasRole('admin') && ! $authUser->is($target);
     }
 
     public function delete(User $authUser, User $target): bool

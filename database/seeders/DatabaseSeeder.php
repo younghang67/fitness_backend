@@ -19,6 +19,8 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             UserProfileSeeder::class,
             UserGoalSeeder::class,
+            WeightTrainingSetSeeder::class,
+            WeightLossTemplateSeeder::class,
         ]);
     }
 }
